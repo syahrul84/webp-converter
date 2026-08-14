@@ -1,0 +1,5 @@
+.build/
+build/
+dist/
+*.webp
+.DS_Store
