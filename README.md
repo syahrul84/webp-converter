@@ -3,13 +3,21 @@
 A native macOS app (SwiftUI) that converts images to WebP locally.
 (Viewing WebP is left to Preview, which handles it natively.)
 
+![Converter window](screenshots/converter.png)
+
 ## Features
 
 - Drag & drop files or whole folders (PNG, JPEG, HEIC, TIFF, GIF, BMP, …) → WebP.
 - Quality slider (1–100) or lossless mode; save next to originals or into a chosen folder.
 - Never overwrites — collisions get `-1`, `-2`, … suffixes. Shows size savings per file.
+- Built-in updater: checks GitHub Releases (automatically or via **Check for Updates…**),
+  downloads the new version, and relaunches — no reinstall dance.
 - **CLI bonus**: `WebPConverter --convert input.png [output.webp] [quality|lossless]`
-- 100% local. Encoding uses Google's libwebp compiled into the app.
+- 100% local conversion. Encoding uses Google's libwebp compiled into the app.
+
+<img src="screenshots/about.png" width="360" alt="About window">
+
+If this app saves you time, you can [send me a tip on Ko-fi](https://ko-fi.com/syahrul84) ☕
 
 ## Build & install
 

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ConverterView: View {
     @StateObject private var model = ConverterModel()
+    @ObservedObject private var updater = Updater.shared
     @State private var isDropTargeted = false
     @State private var showingImporter = false
 
@@ -29,6 +30,19 @@ struct ConverterView: View {
                     .allowsHitTesting(false)
             }
         }
+        .task { await updater.autoCheck() }
+        .alert(updateAlertTitle, isPresented: $updater.showResult) {
+            if updater.state == .available {
+                Button("Install & Relaunch") {
+                    Task { await updater.installLatest() }
+                }
+                Button("Later", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: {
+            Text(updateAlertMessage)
+        }
         .fileImporter(
             isPresented: $showingImporter,
             allowedContentTypes: [.image, .folder],
@@ -37,6 +51,30 @@ struct ConverterView: View {
             if case .success(let urls) = result {
                 model.add(urls: urls)
             }
+        }
+    }
+
+    private var updateAlertTitle: String {
+        switch updater.state {
+        case .available: return "Update Available"
+        case .upToDate: return "You're Up to Date"
+        case .failed: return "Update Check Failed"
+        default: return "Software Update"
+        }
+    }
+
+    private var updateAlertMessage: String {
+        switch updater.state {
+        case .available:
+            let notes = updater.latest?.notes.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let header = "WebP Converter \(updater.latest?.version ?? "") is available (you have \(updater.currentVersion))."
+            return notes.isEmpty ? header : header + "\n\n" + notes.prefix(400)
+        case .upToDate:
+            return "WebP Converter \(updater.currentVersion) is the latest version."
+        case .failed(let message):
+            return message
+        default:
+            return ""
         }
     }
 
