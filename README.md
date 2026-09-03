@@ -19,7 +19,12 @@ A native macOS app (SwiftUI) that converts images to WebP locally.
 
 If this app saves you time, you can [send me a tip on Ko-fi](https://ko-fi.com/syahrul84) ☕
 
-## Build & install
+## Download
+
+Grab the latest version from [Releases](https://github.com/syahrul84/webp-converter/releases),
+unzip, and move **WebP Converter.app** to Applications.
+
+## Build from source
 
 Requires only Xcode Command Line Tools (no Xcode).
 
@@ -28,30 +33,8 @@ Requires only Xcode Command Line Tools (no Xcode).
 ./build.sh           # build only (output in ./build)
 ```
 
-## Releasing (Developer ID + notarization)
-
-One-time setup:
-
-1. Enroll in the [Apple Developer Program](https://developer.apple.com/programs/) ($99/year).
-2. In Xcode (or the developer portal), create a **Developer ID Application** certificate
-   and make sure it's in your login keychain.
-3. Create an [app-specific password](https://appleid.apple.com) for notarization, then:
-   ```bash
-   xcrun notarytool store-credentials notary --apple-id YOUR_APPLE_ID --team-id YOUR_TEAM_ID --password APP_SPECIFIC_PASSWORD
-   ```
-
-Then each release is one command:
-
-```bash
-./release.sh 1.0 publish   # sign + notarize + staple + zip + GitHub release
-```
-
-Users can download the zip from GitHub Releases and run the app directly — no
-Gatekeeper warnings, no right-click-open dance.
-
 ## Notes
 
 - macOS ImageIO decodes WebP natively but cannot **encode** it — hence the bundled libwebp
   (via the `SDWebImage/libwebp-Xcode` Swift package, compiled from source).
 - Animated GIFs convert first frame only.
-- The app is ad-hoc signed; fine for personal use, needs a Developer ID for distribution.
