@@ -120,9 +120,17 @@ final class ConverterModel: ObservableObject {
                 items[index].status = .converting
                 let inputURL = items[index].url
 
-                let result: ConversionItem.Status = await Task.detached(priority: .userInitiated) {
-                    Self.convert(inputURL: inputURL, quality: quality, lossless: lossless, destination: destination)
+                let encoded: Result<Data, Error> = await Task.detached(priority: .userInitiated) {
+                    Result { try WebPEncoder.encodeFile(at: inputURL, quality: quality, lossless: lossless) }
                 }.value
+
+                let result: ConversionItem.Status
+                switch encoded {
+                case .failure(let error):
+                    result = .failed(error.localizedDescription)
+                case .success(let data):
+                    result = save(data, for: inputURL, destination: destination)
+                }
 
                 if let index = items.firstIndex(where: { $0.id == id }) {
                     items[index].status = result
@@ -132,37 +140,85 @@ final class ConverterModel: ObservableObject {
         }
     }
 
+    /// Writes the WebP data. The App Sandbox only lets the app write where the user has
+    /// granted access: a dropped or chosen folder, or the folder picked in "Choose folder…".
+    /// A single dropped file does not grant its folder, so on the first refused write the
+    /// app asks once for that folder and tries again.
+    private func save(_ data: Data, for inputURL: URL, destination: OutputDestination) -> ConversionItem.Status {
+        let directory: URL
+        switch destination {
+        case .sameFolder: directory = inputURL.deletingLastPathComponent()
+        case .custom(let dir): directory = dir
+        }
+        let baseName = inputURL.deletingPathExtension().lastPathComponent
+        let inputBytes = (try? inputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+
+        func write() throws -> URL {
+            let outputURL = Self.availableURL(in: directory, baseName: baseName)
+            try data.write(to: outputURL)
+            return outputURL
+        }
+
+        do {
+            let outputURL = try write()
+            return .done(outputURL: outputURL, inputBytes: inputBytes, outputBytes: Int64(data.count))
+        } catch where Self.isPermissionError(error) {
+            guard requestAccess(to: directory) else {
+                return .failed("No permission to save in “\(directory.lastPathComponent)”. Choose a save folder instead.")
+            }
+            do {
+                let outputURL = try write()
+                return .done(outputURL: outputURL, inputBytes: inputBytes, outputBytes: Int64(data.count))
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Folders the user already granted in this session, so each is asked for only once.
+    private var grantedDirectories: [URL] = []
+    /// Folders the user declined in this session, so a batch doesn't ask again for each file.
+    private var declinedDirectories: Set<URL> = []
+
+    private func requestAccess(to directory: URL) -> Bool {
+        let dir = directory.standardizedFileURL
+        if grantedDirectories.contains(where: { dir.path.hasPrefix($0.path) }) { return true }
+        if declinedDirectories.contains(dir) { return false }
+
+        let panel = NSOpenPanel()
+        panel.directoryURL = dir
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "To save the WebP files next to the originals, WebP Converter needs your permission for “\(dir.lastPathComponent)”. Click Allow."
+        panel.prompt = "Allow"
+
+        guard panel.runModal() == .OK, let granted = panel.url?.standardizedFileURL,
+              dir.path.hasPrefix(granted.path) else {
+            declinedDirectories.insert(dir)
+            return false
+        }
+        grantedDirectories.append(granted)
+        return true
+    }
+
+    nonisolated private static func isPermissionError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain, ns.code == NSFileWriteNoPermissionError { return true }
+        if let posix = ns.userInfo[NSUnderlyingErrorKey] as? NSError, posix.domain == NSPOSIXErrorDomain,
+           posix.code == Int(EPERM) || posix.code == Int(EACCES) { return true }
+        return false
+    }
+
     func cancel() {
         currentTask?.cancel()
         for index in items.indices where items[index].status == .converting {
             items[index].status = .pending
         }
         isConverting = false
-    }
-
-    nonisolated private static func convert(
-        inputURL: URL, quality: Float, lossless: Bool, destination: OutputDestination
-    ) -> ConversionItem.Status {
-        do {
-            let data = try WebPEncoder.encodeFile(at: inputURL, quality: quality, lossless: lossless)
-
-            let directory: URL
-            switch destination {
-            case .sameFolder: directory = inputURL.deletingLastPathComponent()
-            case .custom(let dir): directory = dir
-            }
-
-            let outputURL = availableURL(
-                in: directory,
-                baseName: inputURL.deletingPathExtension().lastPathComponent
-            )
-            try data.write(to: outputURL)
-
-            let inputBytes = (try? inputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            return .done(outputURL: outputURL, inputBytes: inputBytes, outputBytes: Int64(data.count))
-        } catch {
-            return .failed(error.localizedDescription)
-        }
     }
 
     /// name.webp, or name-1.webp, name-2.webp… if taken (never overwrites).

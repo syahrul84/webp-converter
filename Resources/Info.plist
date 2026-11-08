@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>WebP Converter</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.syahrul.webp-converter</string>
+	<string>com.ginlabs.webpconverter</string>
 	<key>CFBundleVersion</key>
 	<string>1.0</string>
 	<key>CFBundleShortVersionString</key>

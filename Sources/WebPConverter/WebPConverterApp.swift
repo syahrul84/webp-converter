@@ -14,9 +14,6 @@ struct WebPConverterApp: App {
                 Button("About WebP Converter") {
                     openWindow(id: "about")
                 }
-                Button("Check for Updates…") {
-                    Task { await Updater.shared.check(userInitiated: true) }
-                }
             }
         }
 
